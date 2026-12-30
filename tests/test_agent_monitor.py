@@ -24,6 +24,24 @@ class CostTest(unittest.TestCase):
 
 
 class TextTest(unittest.TestCase):
+    def test_rel_path_inside_working_directory(self):
+        for path, cwd in [
+            ("/work/app/src/cart.py", "/work/app/"),
+            (r"C:\work\app\src\cart.py", r"C:\work\app"),
+            (r"C:/work/app/src\cart.py", r"C:\work\app"),
+            (r"C:\work\app\src\cart.py", "C:/work/app/"),
+        ]:
+            with self.subTest(path=path, cwd=cwd):
+                self.assertEqual(am.rel_path(path, cwd), "src/cart.py")
+
+    def test_rel_path_working_directory_itself(self):
+        self.assertEqual(am.rel_path("/work/app/", "/work/app"), ".")
+        self.assertEqual(am.rel_path(r"C:\work\app", "C:/work/app/"), ".")
+
+    def test_rel_path_outside_working_directory(self):
+        self.assertEqual(am.rel_path("/work/app2/src/cart.py", "/work/app"), "…/app2/src/cart.py")
+        self.assertEqual(am.rel_path(r"D:\work\app\src\cart.py", r"C:\work\app"), "…/app/src/cart.py")
+
     def test_model_name(self):
         self.assertEqual(am.model_name("claude-opus-5-6[1m]"), "Opus 5.6")
 

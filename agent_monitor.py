@@ -138,14 +138,15 @@ def first_line(s):
 def rel_path(p, cwd):
     if not p:
         return ""
-    p = str(p)
-    if cwd and p.rstrip("\\/").lower() == cwd.rstrip("\\/").lower():
-        return "."
-    if cwd and p.lower().startswith(cwd.lower().rstrip("\\/") + os.sep.lower()):
-        return p[len(cwd.rstrip("\\/")) + 1:].replace("\\", "/")
-    if cwd and p.lower().startswith(cwd.lower().rstrip("\\/") + "/"):
-        return p[len(cwd.rstrip("\\/")) + 1:]
-    parts = [x for x in re.split(r"[\\/]+", p) if x]
+    # A transcript can use either separator, regardless of the host running the monitor.
+    p = str(p).replace("\\", "/")
+    if cwd:
+        root = str(cwd).replace("\\", "/").rstrip("/")
+        if p.rstrip("/").lower() == root.lower():
+            return "."
+        if p.lower().startswith(root.lower() + "/"):
+            return p[len(root) + 1:]
+    parts = [x for x in p.split("/") if x]
     return "…/" + "/".join(parts[-3:]) if len(parts) > 3 else "/".join(parts)
 
 
