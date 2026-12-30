@@ -607,8 +607,14 @@ def build_session(proj_dir, sid):
     mt = tail(main_path)
     cwd = mt.cwd or ""
     sub_dir = proj_dir / sid / "subagents"
-    sub_files = list(sub_dir.iterdir()) if sub_dir.is_dir() else []
-    newest = max([main_path.stat().st_mtime] + [f.stat().st_mtime for f in sub_files])
+    sub_files = []
+    newest = main_path.stat().st_mtime
+    for f in sub_dir.iterdir() if sub_dir.is_dir() else []:
+        try:
+            newest = max(newest, f.stat().st_mtime)
+        except OSError:
+            continue
+        sub_files.append(f)
     live = now - newest < LIVE_SECONDS
 
     main = build_agent(mt.records, cwd, skip_sidechain=True)
@@ -819,7 +825,10 @@ def list_sessions(limit=40):
             sub = proj / f.stem / "subagents"
             if sub.is_dir():
                 for s in sub.iterdir():
-                    m = max(m, s.stat().st_mtime)
+                    try:
+                        m = max(m, s.stat().st_mtime)
+                    except OSError:
+                        continue
                     n_subs += s.name.endswith(".meta.json")
             items.append((m, proj, f, n_subs))
     items.sort(key=lambda x: x[0], reverse=True)
