@@ -1,10 +1,47 @@
+import json
+import runpy
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import agent_monitor as am
 import demo
+
+
+class PriceFileTest(unittest.TestCase):
+    def test_prices_come_from_beside_the_script(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "agent_monitor.py"
+            shutil.copyfile(am.__file__, script)
+            rates = {"input": 3, "output": 5, "cache_read": 0.25, "long_prompt": 100, "long_factor": 2}
+            script.with_name("prices.json").write_text(json.dumps({"example": rates}), encoding="utf-8")
+
+            # Run from outside the copied script's directory, as a launcher would.
+            loaded = runpy.run_path(str(script))
+            self.assertEqual(loaded["PRICES"], {"example": rates})
+            cost = loaded["cost"]
+            parts = {**am.empty_parts(), "input": 90, "cache_read": 10, "output": 5}
+            self.assertAlmostEqual(cost("example", parts), (90 * 3 + 10 * 0.25 + 5 * 5) / 1e6)
+            parts["input"] += 1
+            self.assertAlmostEqual(cost("example", parts), 2 * (91 * 3 + 10 * 0.25 + 5 * 5) / 1e6)
+
+    def test_bad_prices_identify_the_file_at_startup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "prices.json"
+            for text in (
+                "{", "[]",
+                '{"example": {"input": 1, "output": 2}}',
+                '{"example": {"input": false, "output": 2, "cache_read": 0}}',
+                '{"example": {"input": 1, "output": -2, "cache_read": 0}}',
+                '{"example": {"input": 1, "output": 2, "cache_read": 0, "long_prompt": 100}}',
+            ):
+                with self.subTest(text=text):
+                    path.write_text(text, encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, r"prices\.json"):
+                        am.load_prices(path)
 
 
 class CostTest(unittest.TestCase):

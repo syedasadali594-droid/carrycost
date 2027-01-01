@@ -40,8 +40,14 @@ Treat every figure as an estimate.
 - The ledger estimates one token per four text characters plus 1,296 tokens per image in a tool result. It assumes a 1000 × 1000 image (36 × 36 patches in [Claude's vision guide](https://platform.claude.com/docs/en/build-with-claude/vision#resolution-and-token-cost)). This can overestimate thumbnails and underestimate large screenshots. CarryCost counts image blocks without decoding or fetching them.
 - A result is priced as one 5-minute cache write and then a cache read on each later request. Cache expiry, long-prompt surcharges and tool call inputs are left out.
 - "Read again" means the same agent read the same range of an unchanged file again before compacting. "Unchanged" only knows about edits made through Claude's edit tools.
-- Prices are in the `PRICES` table in `agent_monitor.py`, checked against the Claude API pricing page on 2026-12-30. Models not in it show no cost. On a subscription you aren't billed per token.
+- The bundled prices were checked against the Claude API pricing page on 2026-12-30. Models without a matching price show no cost. On a subscription you aren't billed per token.
 - The transcript format is internal to Claude Code and may change between versions.
+
+## Updating prices
+
+Edit [prices.json](prices.json) next to `agent_monitor.py` and restart CarryCost. Each model ID has three rates in USD per million tokens, `input`, `output` and `cache_read`. Cache writes cost 1.25 times the input rate for five minutes and twice the input rate for one hour.
+
+For a long-prompt surcharge, set both `long_prompt` and `long_factor`. For example, the bundled Haiku 5.5 rates multiply the request cost by 5 when the prompt exceeds 100,000 tokens.
 
 ## Contributing
 
