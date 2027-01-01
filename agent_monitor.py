@@ -28,18 +28,6 @@ CHARS_PER_TOKEN = 4  # rough; transcripts do not record the size of a single too
 TOKENS_PER_IMAGE = 1296  # assume a 1000 x 1000 image, or 36 x 36 visual tokens
 LARGE_RESULT = 5000  # estimated tokens
 
-# USD per million tokens: Anthropic list prices from the Claude API docs, checked 2026-12-30.
-# Cache writes cost 1.25x the input price for 5-minute entries and 2x for 1-hour entries.
-PRICES = {
-    "claude-fable-5-2": {"input": 8.00, "output": 40.00, "cache_read": 0.20},
-    "claude-fable-5-1": {"input": 10.00, "output": 50.00, "cache_read": 0.25},
-    "claude-opus-5-6": {"input": 4.00, "output": 20.00, "cache_read": 0.20},
-    "claude-opus-5-5": {"input": 4.00, "output": 20.00, "cache_read": 0.20},
-    "claude-sonnet-5-6": {"input": 2.00, "output": 10.00, "cache_read": 0.10},
-    "claude-sonnet-5-5": {"input": 2.00, "output": 10.00, "cache_read": 0.10},
-    # Haiku 5.5's list price covers prompts up to 100K tokens; longer prompts are billed at 5x.
-    "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_read": 0.01, "long_prompt": 100_000, "long_factor": 5},
-}
 # What the settings aliases resolve to as of 2026-12-30 (used only to label a configured advisor)
 ALIASES = {"fable": "claude-fable-5-2", "opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6", "haiku": "claude-haiku-5-5"}
 WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -53,6 +41,34 @@ PORT = 8765
 
 
 # ---------- models and prices ----------
+
+def load_prices(path):
+    """Read and check the price table once, before serving any sessions."""
+    try:
+        prices = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Cannot read {path}: {exc}") from exc
+
+    if not isinstance(prices, dict):
+        raise ValueError(f"{path}: expected an object keyed by model ID")
+    for model, rates in prices.items():
+        if not model.strip() or not isinstance(rates, dict):
+            raise ValueError(f"{path}: expected a price object for {model!r}")
+        for key in ("input", "output", "cache_read"):
+            value = rates.get(key)
+            if type(value) not in (int, float) or not 0 <= value < float("inf"):
+                raise ValueError(f"{path}: {model}.{key} must be a nonnegative number")
+        if "long_prompt" in rates or "long_factor" in rates:
+            limit, factor = rates.get("long_prompt"), rates.get("long_factor")
+            if type(limit) is not int or limit <= 0:
+                raise ValueError(f"{path}: {model}.long_prompt must be a positive integer")
+            if type(factor) not in (int, float) or not 0 < factor < float("inf"):
+                raise ValueError(f"{path}: {model}.long_factor must be a positive number")
+    return prices
+
+
+PRICES = load_prices(Path(__file__).resolve().with_name("prices.json"))
+
 
 def base_model(model):
     return re.sub(r"\[.*?\]$", "", model or "").strip()
